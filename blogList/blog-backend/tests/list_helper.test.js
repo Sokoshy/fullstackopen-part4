@@ -241,7 +241,6 @@ describe("most blogs", () => {
 
   test("when list has only one blog, returns that author with 1 blog", () => {
     const result = listHelper.mostBlogs(listWithOneBlog);
-    console.log('result:', result)
     assert.deepStrictEqual(result, {
       author: "Edsger W. Dijkstra",
       blogs: 1,

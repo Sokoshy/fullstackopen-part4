@@ -1,6 +1,4 @@
-const { sumBy } = require("lodash");
 const countBy = require("lodash/countBy");
-const groupBy = require("lodash/groupBy");
 
 const dummy = (blogs) => {
   return 1;
