@@ -64,9 +64,9 @@ test('a specific blog can be viewed', async () => {
 
 test('a valid blog can be added ', async () => {
   const newBlog = {
-    title: "The Joel Test",
-    author: "Joel Spolsky",
-    url: "https://www.joelonsoftware.com/2000/08/09/the-joel-test/",
+    title: 'The Joel Test',
+    author: 'Joel Spolsky',
+    url: 'https://www.joelonsoftware.com/2000/08/09/the-joel-test/',
     likes: 5,
   }
 
@@ -110,8 +110,8 @@ test('a blog without likes gets 0 likes', async () => {
 
 test('blog without title is not added', async () => {
   const newBlog = {
-    author: "Joel Spolsky",
-    url: "https://www.joelonsoftware.com/2000/08/09/the-joel-test/",
+    author: 'Joel Spolsky',
+    url: 'https://www.joelonsoftware.com/2000/08/09/the-joel-test/',
     likes: 5,
   }
 
@@ -127,8 +127,8 @@ test('blog without title is not added', async () => {
 
 test('blog without url is not added', async () => {
   const newBlog = {
-    title: "The Joel Test",
-    author: "Joel Spolsky",
+    title: 'The Joel Test',
+    author: 'Joel Spolsky',
     likes: 5,
   }
 

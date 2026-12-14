@@ -14,7 +14,7 @@ const blogSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   }
-});
+})
 
 blogSchema.set('toJSON', {
   transform: (document, returnedObject) => {
@@ -24,4 +24,4 @@ blogSchema.set('toJSON', {
   },
 })
 
-module.exports = mongoose.model("Blog", blogSchema);
+module.exports = mongoose.model('Blog', blogSchema)
