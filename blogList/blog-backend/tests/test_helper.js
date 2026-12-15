@@ -1,4 +1,14 @@
+const bcrypt = require('bcrypt')
 const Blog = require('../models/blog')
+const User = require('../models/user')
+
+const initialUser = { username: 'root', password: 'sekret' }
+
+// re-creates the "root" user; used by the tests that need a logged-in user
+const createInitialUser = async () => {
+  const passwordHash = await bcrypt.hash(initialUser.password, 10)
+  await User.create({ username: initialUser.username, passwordHash })
+}
 
 const initialBlogs = [
   {
@@ -46,7 +56,15 @@ const blogsInDb = async () => {
   return blogs.map(blog => blog.toJSON())
 }
 
+const usersInDb = async () => {
+  const users = await User.find({})
+  return users.map(u => u.toJSON())
+}
+
 module.exports = {
+  initialUser,
   initialBlogs,
   blogsInDb,
+  createInitialUser,
+  usersInDb,
 }

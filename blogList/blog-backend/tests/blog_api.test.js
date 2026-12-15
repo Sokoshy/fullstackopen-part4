@@ -5,12 +5,21 @@ const supertest = require('supertest')
 const app = require('../app')
 const helper = require('./test_helper')
 const Blog = require('../models/blog')
+const User = require('../models/user')
 
 const api = supertest(app)
+
+// real login through the API: returns a fresh Bearer token
+const getToken = async (user = helper.initialUser) => {
+  const response = await api.post('/api/login').send(user)
+  return response.body.token
+}
 
 describe('when there is initially some blogs saved', () => {
   beforeEach(async () => {
     await Blog.deleteMany({})
+    await User.deleteMany({})
+    await helper.createInitialUser()
 
     await Blog.insertMany(helper.initialBlogs)
   })
@@ -70,6 +79,12 @@ describe('when there is initially some blogs saved', () => {
   })
 
   describe('addition of a new blog', () => {
+    let token
+
+    beforeEach(async () => {
+      token = await getToken()
+    })
+
     test('succeeds with valid data', async () => {
       const newBlog = {
         title: 'The Joel Test',
@@ -80,6 +95,7 @@ describe('when there is initially some blogs saved', () => {
 
       await api
         .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
         .send(newBlog)
         .expect(201)
         .expect('Content-Type', /application\/json/)
@@ -105,6 +121,7 @@ describe('when there is initially some blogs saved', () => {
 
       await api
         .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
         .send(newBlog)
         .expect(201)
         .expect('Content-Type', /application\/json/)
@@ -122,7 +139,11 @@ describe('when there is initially some blogs saved', () => {
         likes: 5,
       }
 
-      await api.post('/api/blogs').send(newBlog).expect(400)
+      await api
+        .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
+        .send(newBlog)
+        .expect(400)
 
       const blogsAtEnd = await helper.blogsInDb()
 
@@ -136,11 +157,31 @@ describe('when there is initially some blogs saved', () => {
         likes: 5,
       }
 
-      await api.post('/api/blogs').send(newBlog).expect(400)
+      await api
+        .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
+        .send(newBlog)
+        .expect(400)
 
       const blogsAtEnd = await helper.blogsInDb()
 
       assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length)
+    })
+
+    test('fails with status code 401 on creation if no token is provided', async () => {
+      const newBlog = {
+        title: 'No token',
+        author: 'Anonymous',
+        url: 'https://example.com/no-token',
+      }
+
+      const blogsAtStart = await helper.blogsInDb()
+
+      await api.post('/api/blogs').send(newBlog).expect(401)
+
+      const blogsAtEnd = await helper.blogsInDb()
+
+      assert.strictEqual(blogsAtEnd.length, blogsAtStart.length)
     })
   })
 
@@ -168,20 +209,171 @@ describe('when there is initially some blogs saved', () => {
   })
 
   describe('deletion of a blog', () => {
-    test('succeeds with status code 204 if id is valid', async () => {
-      const blogsAtStart = await helper.blogsInDb()
-      const blogToDelete = blogsAtStart[0]
+    let token
 
-      await api.delete(`/api/blogs/${blogToDelete.id}`).expect(204)
+    beforeEach(async () => {
+      token = await getToken()
+    })
+
+    const createBlog = async (newBlog) => {
+      const response = await api
+        .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
+        .send(newBlog)
+        .expect(201)
+
+      return response.body
+    }
+
+    test('succeeds with status code 204 if the user is the creator', async () => {
+      const blogToDelete = await createBlog({
+        title: 'To be deleted',
+        author: 'Anonymous',
+        url: 'https://example.com/to-be-deleted',
+      })
+
+      const blogsAtStart = await helper.blogsInDb()
+
+      await api
+        .delete(`/api/blogs/${blogToDelete.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204)
 
       const blogsAtEnd = await helper.blogsInDb()
+      const ids = blogsAtEnd.map((b) => b.id)
 
-      const ids = blogsAtEnd.map((n) => n.id)
       assert(!ids.includes(blogToDelete.id))
+      assert.strictEqual(blogsAtEnd.length, blogsAtStart.length - 1)
+    })
 
-      assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length - 1)
+    test('fails with status code 401 on delete if no token is provided', async () => {
+      const blogToDelete = await createBlog({
+        title: 'Tokenless delete',
+        author: 'Anonymous',
+        url: 'https://example.com/tokenless',
+      })
+
+      const blogsAtStart = await helper.blogsInDb()
+
+      await api.delete(`/api/blogs/${blogToDelete.id}`).expect(401)
+
+      const blogsAtEnd = await helper.blogsInDb()
+      assert.strictEqual(blogsAtEnd.length, blogsAtStart.length)
+    })
+
+    test('fails with status code 401 if the user is not the creator', async () => {
+      const blogToDelete = await createBlog({
+        title: 'Somebody else blog',
+        author: 'Anonymous',
+        url: 'https://example.com/somebody-else',
+      })
+
+      const otherUser = {
+        username: 'otheruser',
+        name: 'Other User',
+        password: 'salainen',
+      }
+
+      await api.post('/api/users').send(otherUser).expect(201)
+      const otherToken = await getToken(otherUser)
+
+      await api
+        .delete(`/api/blogs/${blogToDelete.id}`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .expect(401)
+
+      const blogsAtEnd = await helper.blogsInDb()
+      assert(blogsAtEnd.map((b) => b.id).includes(blogToDelete.id))
     })
   })
+})
+
+describe('when there is initially one user in db', () => {
+  beforeEach(async () => {
+    await User.deleteMany({})
+    await helper.createInitialUser()
+  })
+
+  test('creation succeeds with a fresh username', async () => {
+    const usersAtStart = await helper.usersInDb()
+
+    const newUser = {
+      username: 'tvirtanen',
+      name: 'Tiina Virtanen',
+      password: 'hemmetinhyva',
+    }
+
+    await api
+      .post('/api/users')
+      .send(newUser)
+      .expect(201)
+      .expect('Content-Type', /application\/json/)
+
+    const usersAtEnd = await helper.usersInDb()
+    assert.strictEqual(usersAtEnd.length, usersAtStart.length + 1)
+
+    const usernames = usersAtEnd.map(u => u.username)
+    assert(usernames.includes(newUser.username))
+  })
+
+  test('creation fails with proper statuscode and message if username already taken', async () => {
+    const usersAtStart = await helper.usersInDb()
+
+    const newUser = {
+      username: 'root',
+      name: 'Superuser',
+      password: 'secret42',
+    }
+
+    const result = await api
+      .post('/api/users')
+      .send(newUser)
+      .expect(400)
+      .expect('Content-Type', /application\/json/)
+
+    const usersAtEnd = await helper.usersInDb()
+    assert(result.body.error.includes('expected `username` to be unique'))
+
+    assert.strictEqual(usersAtEnd.length, usersAtStart.length)
+  })
+
+  const invalidUsers = [
+    {
+      reason: 'username is missing',
+      user: { name: 'No Username', password: 'salainen' },
+    },
+    {
+      reason: 'username is shorter than 3 characters',
+      user: { username: 'ab', name: 'Short Username', password: 'salainen' },
+    },
+    {
+      reason: 'password is missing',
+      user: { username: 'nopassword', name: 'No Password' },
+    },
+    {
+      reason: 'password is shorter than 3 characters',
+      user: { username: 'shortpassword', name: 'Short Password', password: 'ab' },
+    },
+  ]
+
+  for (const { reason, user } of invalidUsers) {
+    test(`creation fails with status code 400 and an error message if ${reason}`, async () => {
+      const usersAtStart = await helper.usersInDb()
+
+      const result = await api
+        .post('/api/users')
+        .send(user)
+        .expect(400)
+        .expect('Content-Type', /application\/json/)
+
+      assert.strictEqual(typeof result.body.error, 'string')
+      assert(result.body.error.length > 0)
+
+      // no invalid user was stored
+      const usersAtEnd = await helper.usersInDb()
+      assert.strictEqual(usersAtEnd.length, usersAtStart.length)
+    })
+  }
 })
 
 after(async () => {
